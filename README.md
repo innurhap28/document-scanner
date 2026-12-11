@@ -15,5 +15,22 @@ document-scanner/
 │   └── analysis/       # 밝기 히스토그램, 성공률 표, 실패 사례 이미지
 ├── reports/            # 평가 결과와 실패 원인을 정리한 최종 분석 보고서
 └── docs/
-    └── mission_info.md # 과제 명세
+```
+
+## 개발 환경 설정
+
+Python 3.8 이상이 필요합니다. 프로젝트 루트에서 가상환경을 생성하고 활성화합니다.
+
+```sh
+python3 -m venv .venv
+source .venv/bin/activate
+```
+
+Windows PowerShell에서는 `py -3 -m venv .venv`로 생성하고 `.\.venv\Scripts\Activate.ps1`로 활성화합니다.
+
+문서 처리용 OpenCV와 NumPy, 밝기 히스토그램 시각화용 Matplotlib를 설치하고 버전을 확인합니다.
+
+```sh
+python -m pip install -r requirements.txt
+python -c "import cv2, numpy, matplotlib; print(cv2.__version__, numpy.__version__, matplotlib.__version__)"
 ```

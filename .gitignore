@@ -1,1 +1,5 @@
-docs/mission_info.md
+.venv/
+__pycache__/
+*.py[cod]
+.DS_Store
+/docs/mission_info.md
