@@ -1,0 +1,24 @@
+import cv2
+import numpy as np
+
+
+def read_image(path):
+    data = np.fromfile(path, dtype=np.uint8)
+    image = cv2.imdecode(data, cv2.IMREAD_COLOR) if data.size else None
+    if image is None:
+        raise ValueError(f"이미지를 읽을 수 없습니다: {path}")
+    return image
+
+
+def save_image(path, image):
+    if image is None:
+        raise ValueError("문서의 네 꼭짓점을 찾지 못했습니다.")
+    if path.suffix.lower() not in {".jpg", ".jpeg", ".png"}:
+        raise ValueError("저장 형식은 JPG 또는 PNG를 사용하세요.")
+    ok, encoded = cv2.imencode(path.suffix.lower(), image)
+    if not ok:
+        raise OSError(f"이미지 인코딩 실패: {path}")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("xb") as stream:
+        stream.write(encoded.tobytes())
+    print(f"저장 완료: {path}")

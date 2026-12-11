@@ -1,0 +1,60 @@
+import cv2
+import numpy as np
+
+from .image_io import save_image
+from .scanner import scan
+
+
+def show(name, image):
+    h, w = image.shape[:2]
+    scale = min(1, 520 / w, 460 / h)
+    size = (max(1, round(w * scale)), max(1, round(h * scale)))
+    cv2.imshow(name, cv2.resize(image, size, interpolation=cv2.INTER_AREA))
+
+
+def preview(image, output, blur, low, high):
+    panel = "Contours"
+    cv2.namedWindow(panel)
+    labels = ("Blur (2n+1)", "Canny low", "Canny high")
+    try:
+        for label, value, limit in zip(labels, (blur // 2, low, high), (15, 255, 255)):
+            cv2.createTrackbar(label, panel, value, limit, lambda _: None)
+        show("Original", image)
+        save_number = 1
+        previous = None
+        while cv2.getWindowProperty(panel, cv2.WND_PROP_VISIBLE) >= 1:
+            values = tuple(cv2.getTrackbarPos(label, panel) for label in labels)
+            if values != previous:
+                radius, low, high = values
+                if low >= high:
+                    low = min(low, 254)
+                    high = low + 1
+                    cv2.setTrackbarPos(labels[1], panel, low)
+                    cv2.setTrackbarPos(labels[2], panel, high)
+                blur = 2 * radius + 1
+                stages = scan(image, blur, low, high)
+                overlay = image.copy()
+                if stages.corners is not None:
+                    cv2.polylines(overlay, [stages.corners.astype(np.int32)], True, (0, 0, 255), 3)
+                show("Preprocessed", stages.blurred)
+                show("Edges", stages.edges)
+                show(panel, overlay)
+                if stages.result is None:
+                    missing = np.zeros((100, 320), np.uint8)
+                    cv2.putText(missing, "Document not found", (15, 55), 0, 0.9, 255, 2)
+                    show("Result", missing)
+                else:
+                    show("Result", stages.result)
+                previous = values
+            key = cv2.waitKey(40) & 255
+            if key in (27, ord("q")):
+                break
+            if key == ord("s"):
+                if stages.result is None:
+                    print("검출된 문서가 없습니다. 블러나 임계값을 조정하세요.")
+                else:
+                    name = f"{output.stem}_{save_number:03d}_blur{blur}_low{low}_high{high}{output.suffix}"
+                    save_image(output.with_name(name), stages.result)
+                    save_number += 1
+    finally:
+        cv2.destroyAllWindows()

@@ -10,7 +10,8 @@ import numpy as np
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
-from scanner import scan
+from .output import create_run_directory
+from .scanner import scan
 
 
 FRONTAL = {6, 12, 13, 18, 20}
@@ -59,7 +60,7 @@ def histograms(distributions, output):
 
 
 def evaluate(archive, output):
-    output.mkdir(parents=True, exist_ok=True)
+    output = create_run_directory(output)
     tiles = {name: [] for name in SETTINGS}
     distributions = []
     with ZipFile(archive) as dataset:
@@ -80,6 +81,7 @@ def evaluate(archive, output):
         if not cv2.imwrite(str(output / f"{name}.jpg"), cv2.vconcat(rows)):
             raise OSError(f"{name} 비교표 저장 실패")
     histograms(distributions, output)
+    print(f"평가 결과 저장 완료: {output}")
 
 
 if __name__ == "__main__":
