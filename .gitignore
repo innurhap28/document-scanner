@@ -3,3 +3,7 @@ __pycache__/
 *.py[cod]
 .DS_Store
 /docs/mission_info.md
+
+/data/images/
+/cv19_test_images.zip
+/outputs/
