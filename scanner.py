@@ -22,8 +22,15 @@ def order_corners(points):
     return np.roll(ring, -start, axis=0)
 
 
-def find_document(edges):
-    contours, _ = cv2.findContours(edges, cv2.RETR_LIST, cv2.CHAIN_APPROX_SIMPLE)
+def find_document(edges, bright):
+    outlines, _ = cv2.findContours(edges, cv2.RETR_LIST, cv2.CHAIN_APPROX_SIMPLE)
+    regions, _ = cv2.findContours(bright, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    h, w = edges.shape
+    contours = list(outlines)
+    for region in regions:
+        x, y, rw, rh = cv2.boundingRect(region)
+        if x > 0 and y > 0 and x + rw < w and y + rh < h:
+            contours.append(region)
     for contour in sorted(contours, key=cv2.contourArea, reverse=True):
         if cv2.contourArea(contour) < edges.size * 0.05:
             break
@@ -57,7 +64,8 @@ def scan(image, blur=5, low=50, high=150):
                          interpolation=cv2.INTER_AREA)
     blurred = cv2.GaussianBlur(preview, (blur, blur), 0)
     edges = cv2.Canny(blurred, low, high)
-    corners = find_document(edges)
+    _, bright = cv2.threshold(blurred, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
+    corners = find_document(edges, bright)
     result = None
     if corners is not None:
         corners *= np.float32([w / edges.shape[1], h / edges.shape[0]])
