@@ -1,3 +1,5 @@
+from contextlib import nullcontext
+
 import cv2
 import numpy as np
 
@@ -10,7 +12,7 @@ def read_image(path):
     return image
 
 
-def save_image(path, image):
+def save_image(path, image, *, run=None):
     if image is None:
         raise ValueError("문서의 네 꼭짓점을 찾지 못했습니다.")
     if path.suffix.lower() not in {".jpg", ".jpeg", ".png"}:
@@ -18,7 +20,13 @@ def save_image(path, image):
     ok, encoded = cv2.imencode(path.suffix.lower(), image)
     if not ok:
         raise OSError(f"이미지 인코딩 실패: {path}")
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("xb") as stream:
-        stream.write(encoded.tobytes())
+    if run is None:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        destination = nullcontext(path.parent)
+    else:
+        destination = run.for_write()
+    with destination as directory:
+        path = directory / path.name
+        with path.open("xb") as stream:
+            stream.write(encoded.tobytes())
     print(f"저장 완료: {path}")

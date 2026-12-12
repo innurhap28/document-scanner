@@ -2,6 +2,7 @@ import cv2
 import numpy as np
 
 from .image_io import save_image
+from .output import RunDirectory
 from .scanner import scan
 
 
@@ -13,6 +14,7 @@ def show(name, image):
 
 
 def preview(image, output, blur, low, high):
+    run = RunDirectory(output.parent)
     panel = "Contours"
     cv2.namedWindow(panel)
     labels = ("Blur (2n+1)", "Canny low", "Canny high")
@@ -54,7 +56,7 @@ def preview(image, output, blur, low, high):
                     print("검출된 문서가 없습니다. 블러나 임계값을 조정하세요.")
                 else:
                     name = f"{output.stem}_{save_number:03d}_blur{blur}_low{low}_high{high}{output.suffix}"
-                    save_image(output.with_name(name), stages.result)
+                    save_image(output.with_name(name), stages.result, run=run)
                     save_number += 1
     finally:
         cv2.destroyAllWindows()

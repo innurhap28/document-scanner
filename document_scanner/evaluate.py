@@ -12,7 +12,7 @@ import numpy as np
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
-from .output import create_run_directory
+from .output import RunDirectory
 from .scanner import find_document, scan
 
 
@@ -121,7 +121,7 @@ def save_summaries(output, brightness, measurements):
 def evaluate(archive, output):
     with REVIEWS.open(encoding="utf-8", newline="") as stream:
         reviews = {(r["image_sha256"], r["setting"]): r for r in csv.DictReader(stream)}
-    output = create_run_directory(output)
+    run = RunDirectory(output)
     measurements = []
     brightness = []
     diagnostics = []
@@ -164,7 +164,8 @@ def evaluate(archive, output):
                         corners = find_document(edges, mask)
                         diagnostics.append(dict(number=i, setting=name, source=source,
                                                 preview_corners=corners.tolist() if corners is not None else ""))
-    save_comparisons(output, tiles)
+    with run.for_write() as output:
+        save_comparisons(output, tiles)
     groups = [row["group"] for row in brightness]
     histograms(distributions, groups, output)
     write_csv(output / "results.csv", measurements)

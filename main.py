@@ -4,7 +4,7 @@ from pathlib import Path
 import cv2
 
 from document_scanner.image_io import read_image, save_image
-from document_scanner.output import create_run_directory
+from document_scanner.output import RunDirectory
 from document_scanner.preview import preview
 from document_scanner.scanner import scan
 
@@ -25,10 +25,9 @@ def main():
         parser.error("임계값은 0 ≤ low < high ≤ 255로 지정하세요.")
     try:
         image = read_image(args.image)
-        if args.output is None or not args.no_gui:
-            output = create_run_directory(output.parent) / output.name
         if args.no_gui:
-            save_image(output, scan(image, args.blur, args.low, args.high).result)
+            run = RunDirectory(output.parent) if args.output is None else None
+            save_image(output, scan(image, args.blur, args.low, args.high).result, run=run)
         else:
             preview(image, output, args.blur, args.low, args.high)
     except (OSError, ValueError, cv2.error) as exc:
