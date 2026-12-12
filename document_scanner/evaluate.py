@@ -1,5 +1,7 @@
 """표준 ZIP의 수록 순서로 밝기 분포와 육안 판정용 비교표를 만든다."""
 import argparse
+import csv
+from hashlib import sha256
 from pathlib import Path
 from zipfile import BadZipFile, ZipFile
 
@@ -11,11 +13,30 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
 from .output import create_run_directory
-from .scanner import scan
+from .scanner import find_document, scan
 
 
-FRONTAL = {6, 12, 13, 18, 20}
-SETTINGS = {"default": (5, 50, 150), "weak": (3, 15, 60), "strong": (9, 80, 200)}
+SETTINGS = {
+    "default": (5, 50, 150), "weak": (3, 15, 60), "strong": (9, 80, 200),
+    "blur_1": (1, 50, 150), "blur_31": (31, 50, 150),
+    "canny_low": (5, 1, 10), "canny_high": (5, 200, 250),
+}
+REVIEWS = Path(__file__).resolve().parents[1] / "reports" / "reviews.csv"
+
+
+def write_csv(path, rows):
+    with path.open("w", encoding="utf-8", newline="") as stream:
+        writer = csv.DictWriter(stream, fieldnames=list(rows[0]), lineterminator="\n")
+        writer.writeheader()
+        writer.writerows(rows)
+
+
+def result_signature(stages):
+    if stages.corners is None:
+        return "none"
+    digest = sha256(stages.corners.tobytes())
+    digest.update(stages.result.tobytes())
+    return digest.hexdigest()
 
 
 def thumbnail(image, width=180, height=180):
@@ -45,10 +66,10 @@ def review_tile(image, stages, number):
     return tile
 
 
-def histograms(distributions, output):
+def histograms(distributions, groups, output):
     fig, axes = plt.subplots(1, 2, figsize=(10, 4), sharey=True)
     for ax, frontal, title in zip(axes, (True, False), ("Frontal / simple", "Difficult scenes")):
-        group = [hist for i, hist in enumerate(distributions, 1) if (i in FRONTAL) == frontal]
+        group = [hist for label, hist in zip(groups, distributions) if (label == "정면") == frontal]
         ax.plot(np.arange(32) * 8 + 4, np.array(group).T, color="gray", alpha=0.35)
         ax.plot(np.arange(32) * 8 + 4, np.mean(group, axis=0), label="Group mean")
         ax.set(title=f"{title} (n={len(group)})", xlabel="Grayscale intensity", xlim=(0, 255))
@@ -59,8 +80,51 @@ def histograms(distributions, output):
     plt.close(fig)
 
 
+def save_comparisons(output, tiles):
+    for name, group in tiles.items():
+        rows = [cv2.hconcat(group[i:i + 4]) for i in range(0, len(group), 4)]
+        if not cv2.imwrite(str(output / f"{name}.jpg"), cv2.vconcat(rows)):
+            raise OSError(f"{name} 비교표 저장 실패")
+    comparison = [cv2.hconcat([tiles[name][i - 1] for name in ("default", "canny_high")])
+                  for i in (9, 20)]
+    header = np.full((34, 720, 3), 255, np.uint8)
+    for x, name in ((10, "default"), (370, "canny_high")):
+        blur, low, high = SETTINGS[name]
+        cv2.putText(header, f"Blur {blur} / Canny {low}, {high}", (x, 23),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.6, (30, 30, 30), 1, cv2.LINE_AA)
+    if not cv2.imwrite(str(output / "threshold_comparison.jpg"), cv2.vconcat([header] + comparison)):
+        raise OSError("임계값 비교표 저장 실패")
+
+
+def save_summaries(output, brightness, measurements):
+    summary = []
+    for frontal, label in ((True, "정면"), (False, "어려운 조건")):
+        rows = [row for row in brightness if (row["group"] == "정면") == frontal]
+        summary.append(dict(group=label, images=len(rows),
+                            mean_gray=np.mean([r["mean_gray"] for r in rows]),
+                            dark_percent=100 * np.mean([r["dark_fraction"] for r in rows])))
+    write_csv(output / "brightness_summary.csv", summary)
+    counts = []
+    for name in SETTINGS:
+        for group in ["전체"] + sorted({r["group"] for r in measurements}):
+            rows = [r for r in measurements if r["setting"] == name
+                    and (group == "전체" or r["group"] == group)]
+            success = sum(r["verdict"] == "성공" for r in rows)
+            pending = sum(r["verdict"] == "재검토" for r in rows)
+            counts.append(dict(setting=name, group=group, images=len(rows),
+                               candidates=sum(r["candidate"] for r in rows), successes=success,
+                               failures=len(rows) - success - pending, pending=pending,
+                               success_percent="" if pending else 100 * success / len(rows)))
+    write_csv(output / "summary.csv", counts)
+
+
 def evaluate(archive, output):
+    with REVIEWS.open(encoding="utf-8", newline="") as stream:
+        reviews = {(r["image_sha256"], r["setting"]): r for r in csv.DictReader(stream)}
     output = create_run_directory(output)
+    measurements = []
+    brightness = []
+    diagnostics = []
     tiles = {name: [] for name in SETTINGS}
     distributions = []
     with ZipFile(archive) as dataset:
@@ -74,13 +138,39 @@ def evaluate(archive, output):
             gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
             hist = cv2.calcHist([gray], [0], None, [32], [0, 256]).ravel()
             distributions.append(hist / gray.size)
+            image_id = sha256(image).hexdigest()
+            reference = reviews.get((image_id, "default"))
+            if reference is None or int(reference["number"]) != i:
+                raise ValueError(f"{i:02}번 이미지가 표준 데이터의 판정 기록과 다릅니다. ZIP 수록 순서를 확인하세요.")
+            group = reference["group"]
+            brightness.append(dict(number=i, group=group, mean_gray=gray.mean(),
+                                   dark_fraction=np.mean(gray < 64)))
             for name, params in SETTINGS.items():
-                tiles[name].append(review_tile(image, scan(image, *params), i))
-    for name, group in tiles.items():
-        rows = [cv2.hconcat(group[i:i + 4]) for i in range(0, len(group), 4)]
-        if not cv2.imwrite(str(output / f"{name}.jpg"), cv2.vconcat(rows)):
-            raise OSError(f"{name} 비교표 저장 실패")
-    histograms(distributions, output)
+                stages = scan(image, *params)
+                tiles[name].append(review_tile(image, stages, i))
+                review = reviews.get((image_id, name), {})
+                signature = result_signature(stages)
+                verdict = "미검출" if stages.corners is None else "재검토"
+                if signature == review.get("result_signature"):
+                    verdict = review["verdict"]
+                measurements.append(dict(number=i, file=photo.filename, group=group, setting=name,
+                                         blur=params[0], low=params[1], high=params[2],
+                                         image_sha256=image_id, result_signature=signature,
+                                         candidate=int(stages.corners is not None), verdict=verdict))
+                if i in (9, 20) and name in ("default", "canny_high"):
+                    _, bright = cv2.threshold(stages.blurred, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
+                    empty = np.zeros_like(bright)
+                    for source, edges, mask in (("Canny", stages.edges, empty), ("Otsu", empty, bright)):
+                        corners = find_document(edges, mask)
+                        diagnostics.append(dict(number=i, setting=name, source=source,
+                                                preview_corners=corners.tolist() if corners is not None else ""))
+    save_comparisons(output, tiles)
+    groups = [row["group"] for row in brightness]
+    histograms(distributions, groups, output)
+    write_csv(output / "results.csv", measurements)
+    write_csv(output / "brightness.csv", brightness)
+    write_csv(output / "candidate_sources.csv", diagnostics)
+    save_summaries(output, brightness, measurements)
     print(f"평가 결과 저장 완료: {output}")
 
 

@@ -51,7 +51,16 @@ python main.py "문서 사진.jpg" --no-gui --blur 5 --low 50 --high 150 -o outp
 python -m document_scanner.evaluate cv19_test_images.zip
 ```
 
-`outputs/analysis/YYYY-MM-DD_HH-MM-SS/`에 기본·약한·강한 설정의 윤곽 및 스캔 비교표와 밝기 히스토그램이 생성된다. 평가 시 `--output`을 지정하면 해당 디렉터리 아래에 같은 규칙으로 실행 폴더를 만든다. 비교표의 번호는 ZIP 수록 순서다. 사진별 촬영 조건과 성공 판정은 [분석 보고서](reports/report.md)에 정리했다.
+표준 이미지 20장에 기본·약한·강한 설정과 추가 네 설정을 적용한다. `outputs/analysis/YYYY-MM-DD_HH-MM-SS/`에 다음 파일이 생성된다. `--output`으로 상위 디렉터리를 지정할 수 있다.
+
+| 결과 파일 | 확인할 내용 |
+|---|---|
+| `results.csv`, `summary.csv` | 사진·설정별 140건의 파라미터, 후보 유무와 판정, 설정·촬영 조건별 성공률 |
+| `brightness.csv`, `brightness_summary.csv`, `brightness.png` | 사진별 평균 밝기와 밝기 64 미만 픽셀 비율, 정면 5장과 어려운 조건 15장의 평균 및 분포 |
+| 설정별 JPG, `threshold_comparison.jpg` | 전체 사진의 검출 윤곽과 보정본, 09번·20번의 Canny 임계값 비교 |
+| `candidate_sources.csv` | 09번·20번에서 Canny와 Otsu를 각각 적용해 얻은 후보 좌표 |
+
+사진 번호는 표준 ZIP 수록 순서다. [판정 CSV](reports/reviews.csv)는 이미지별 촬영 그룹과 설정별 육안 판정을 보관한다. 실행 결과가 기존 판정과 달라진 후보는 `재검토`로 표시하고 해당 그룹의 성공률을 비워 둔다. 재검토할 때는 설정별 JPG에서 원본의 네 모서리와 보정본을 확인한 뒤, 판정 CSV의 해당 행에 새 `result_signature`와 판정을 기록하고 다시 실행한다. 성공 기준과 사례 해석은 [분석 보고서](reports/report.md)에 정리했다.
 
 ## 파일 구조
 
