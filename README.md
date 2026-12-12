@@ -43,6 +43,14 @@ python main.py "문서 사진.jpg"
 python main.py "문서 사진.jpg" --no-gui --blur 5 --low 50 --high 150 -o outputs/scan.png
 ```
 
+### PDF 내보내기
+
+출력 확장자를 `.pdf`로 지정하면 보정된 스캔본을 한 페이지 PDF로 저장한다. 미리보기에서도 같은 옵션을 사용하고 `s`를 누르면 현재 결과가 PDF로 저장된다.
+
+```sh
+python main.py "문서 사진.jpg" --no-gui -o outputs/scan.pdf
+```
+
 ## 평가 재현
 
 [표준 데이터 ZIP](https://download.codyssey.kr/cv19_test_images.zip)을 받아 아래 명령을 실행한다. 압축을 풀 필요는 없다.

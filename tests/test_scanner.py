@@ -36,6 +36,17 @@ class ScannerRegressionTests(unittest.TestCase):
         self.assertNotEqual(self.run_cli("-o", "scan.png").returncode, 0)
         self.assertEqual(output.read_bytes(), b"existing file")
 
+    def test_pdf_export_preserves_existing_scan(self):
+        result = self.run_cli("-o", "문서.PDF")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        path = self.root / "문서.PDF"
+        pdf = path.read_bytes()
+        self.assertTrue(pdf.startswith(b"%PDF-"))
+        self.assertIn(b"/Subtype /Image", pdf)
+        self.assertRegex(pdf, rb"/Count\s+1\b")
+        self.assertNotEqual(self.run_cli("-o", "문서.PDF").returncode, 0)
+        self.assertEqual(path.read_bytes(), pdf)
+
     def test_default_output_created_only_for_detected_document(self):
         self.image[:] = 0
         self.assertNotEqual(self.run_cli().returncode, 0)
