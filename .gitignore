@@ -6,4 +6,5 @@ __pycache__/
 
 /data/images/
 /cv19_test_images.zip
+/cv19_test_images/
 /outputs/

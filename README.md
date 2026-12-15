@@ -1,5 +1,23 @@
 # A 3-1. 휴대폰으로 찍은 종이를 똑바르게 펴서 스캔하게 만들기⁠⁠⁠⁠⁠⁠⁠
 
+## 스캔 흐름
+
+```mermaid
+flowchart TD
+    cli["main() · 인자 확인 및 이미지 읽기"] --> mode{"실행 모드"}
+    mode -->|기본| gui["preview() · 트랙바 설정 읽기"]
+    mode -->|--no-gui| scan["scan() · 회색조 변환 및 블러"]
+    gui --> scan
+    scan --> detect["Canny 엣지와 Otsu 밝기 마스크에서 사각형 찾기"]
+    detect -->|검출| rectify["네 꼭짓점 정렬 → 투시 보정 → 적응형 이진화"]
+    rectify -->|기본| view["단계별 미리보기"]
+    detect -->|기본 모드에서 미검출| view
+    view -->|트랙바 변경| gui
+    view -->|검출 후 s 키| save["save_image() · JPG 또는 PNG 저장"]
+    rectify -->|--no-gui| save
+    detect -->|창 없이 실행 중 미검출| fail["오류 메시지 출력 후 종료"]
+```
+
 ## 개발 환경 설정
 
 Python 3.10 이상이 필요합니다. 프로젝트 루트에서 가상환경을 생성하고 활성화합니다.
@@ -74,13 +92,16 @@ python -m unittest discover -s tests -v
 
 ## 파일 구조
 
-| 경로 | 역할 |
+| Python 파일 | 역할과 주요 함수·클래스 |
 |---|---|
-| `main.py` | CLI 인자 처리와 스캔 실행 흐름 |
-| `document_scanner/image_io.py` | 이미지 읽기와 저장 |
-| `document_scanner/output.py` | 실행별 결과 폴더 생성 |
-| `document_scanner/preview.py` | OpenCV 미리보기 창, 트랙바와 키 입력 처리 |
-| `document_scanner/scanner.py` | 전처리, 문서 윤곽 검출, 투시 보정, 적응형 이진화 |
-| `document_scanner/evaluate.py` | 표준 이미지 20장에 대한 파라미터 비교와 밝기 분석 |
-| `reports/` | 분석 보고서와 판정에 사용한 그림 |
-| `outputs/` | 실행 시 생성되는 스캔본과 평가 이미지 |
+| [main.py](main.py) | `main()`이 입력 경로와 옵션을 확인하고 미리보기 또는 창 없는 스캔을 실행한다. |
+| [scanner.py](document_scanner/scanner.py) | `scan()`이 전체 처리를 맡는다. `find_document()`와 `order_corners()`가 문서의 네 꼭짓점을 찾고 정렬하며, `rectify()`가 투시 보정과 이진화를 수행한다. `Scan`은 단계별 이미지와 꼭짓점을 담는다. |
+| [preview.py](document_scanner/preview.py) | `preview()`가 트랙바 변경 시 스캔을 다시 실행하고 저장·종료 키를 처리한다. `show()`는 창에 맞게 이미지를 축소해 표시한다. |
+| [image_io.py](document_scanner/image_io.py) | `read_image()`가 파일을 컬러 이미지로 읽고, `save_image()`가 결과를 JPG 또는 PNG로 저장한다. |
+| [output.py](document_scanner/output.py) | `RunDirectory.for_write()`가 첫 저장 시 실행 폴더를 만들고 이후 저장에서도 같은 폴더를 사용한다. |
+| [evaluate.py](document_scanner/evaluate.py) | `evaluate()`가 표준 사진을 설정별로 스캔하고 비교 이미지와 CSV를 만든다. `BrightnessRow`는 사진별 밝기, `MeasurementRow`는 사진·설정별 평가 결과 한 행의 타입이다. |
+| [`__init__.py`](document_scanner/__init__.py) | `document_scanner` 패키지의 초기화 파일이다. |
+| [test_scanner.py](tests/test_scanner.py) | `ScannerRegressionTests`가 CLI와 미리보기의 저장 조건, 파일명, 기존 파일 보호를 검사한다. |
+| [test_evaluation.py](tests/test_evaluation.py) | `EvaluationRegressionTests`가 표준 사진 20장의 평가 결과와 밝기 요약을 기존 기록과 대조한다. |
+
+분석 보고서와 판정에 사용한 그림은 `reports/`에 있다. 실행 시 생성되는 스캔본과 평가 결과는 기본적으로 `outputs/`에 저장된다.
