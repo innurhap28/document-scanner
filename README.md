@@ -2,14 +2,14 @@
 
 ## 개발 환경 설정
 
-Python 3.8 이상이 필요합니다. 프로젝트 루트에서 가상환경을 생성하고 활성화합니다.
+Python 3.10 이상이 필요합니다. 프로젝트 루트에서 가상환경을 생성하고 활성화합니다.
 
 ```sh
-python3 -m venv .venv
+python3.10 -m venv .venv
 source .venv/bin/activate
 ```
 
-Windows PowerShell에서는 `py -3 -m venv .venv`로 생성하고 `.\.venv\Scripts\Activate.ps1`로 활성화합니다.
+Windows PowerShell에서는 `py -3.10 -m venv .venv`로 생성하고 `.\.venv\Scripts\Activate.ps1`로 활성화합니다.
 
 문서 처리용 OpenCV와 NumPy, 밝기 히스토그램 시각화용 Matplotlib를 설치하고 버전을 확인합니다.
 

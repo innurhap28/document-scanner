@@ -1,19 +1,21 @@
+from pathlib import Path
+
 import cv2
 import numpy as np
 
 from .image_io import save_image
 from .output import RunDirectory
-from .scanner import scan
+from .scanner import Image, scan
 
 
-def show(name, image):
+def show(name: str, image: Image) -> None:
     h, w = image.shape[:2]
     scale = min(1, 520 / w, 460 / h)
     size = (max(1, round(w * scale)), max(1, round(h * scale)))
     cv2.imshow(name, cv2.resize(image, size, interpolation=cv2.INTER_AREA))
 
 
-def preview(image, output, blur, low, high):
+def preview(image: Image, output: Path, blur: int, low: int, high: int) -> None:
     run = RunDirectory(output.parent)
     panel = "Contours"
     cv2.namedWindow(panel)

@@ -1,19 +1,23 @@
 from dataclasses import dataclass
-from typing import Optional
 
 import cv2
 import numpy as np
+from numpy.typing import ArrayLike, NDArray
+
+
+Image = NDArray[np.uint8]
+Corners = NDArray[np.float32]
 
 
 @dataclass
 class Scan:
-    blurred: np.ndarray
-    edges: np.ndarray
-    corners: Optional[np.ndarray]
-    result: Optional[np.ndarray]
+    blurred: Image
+    edges: Image
+    corners: Corners | None
+    result: Image | None
 
 
-def order_corners(points):
+def order_corners(points: ArrayLike) -> Corners:
     """중심을 기준으로 시계 방향으로 돌며 좌상단부터 배치한다."""
     points = np.asarray(points, dtype=np.float32).reshape(4, 2)
     delta = points - points.mean(axis=0)
@@ -22,7 +26,7 @@ def order_corners(points):
     return np.roll(ring, -start, axis=0)
 
 
-def find_document(edges, bright):
+def find_document(edges: Image, bright: Image) -> Corners | None:
     outlines, _ = cv2.findContours(edges, cv2.RETR_LIST, cv2.CHAIN_APPROX_SIMPLE)
     regions, _ = cv2.findContours(bright, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
     h, w = edges.shape
@@ -41,7 +45,7 @@ def find_document(edges, bright):
     return None
 
 
-def rectify(gray, corners):
+def rectify(gray: Image, corners: Corners) -> Image:
     top_left, top_right, bottom_right, bottom_left = corners
     width = max(np.linalg.norm(top_right - top_left), np.linalg.norm(bottom_right - bottom_left))
     height = max(np.linalg.norm(bottom_left - top_left), np.linalg.norm(bottom_right - top_right))
@@ -53,7 +57,7 @@ def rectify(gray, corners):
                                  cv2.THRESH_BINARY, 31, 10)
 
 
-def scan(image, blur=5, low=50, high=150):
+def scan(image: Image, blur: int = 5, low: int = 50, high: int = 150) -> Scan:
     if blur not in range(1, 32, 2) or not 0 <= low < high <= 255:
         raise ValueError("블러는 1~31 사이 홀수, 임계값은 0 ≤ low < high ≤ 255로 지정하세요.")
     gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)

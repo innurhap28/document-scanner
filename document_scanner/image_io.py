@@ -1,10 +1,14 @@
 from contextlib import nullcontext
+from pathlib import Path
 
 import cv2
 import numpy as np
 
+from .output import RunDirectory
+from .scanner import Image
 
-def read_image(path):
+
+def read_image(path: str | Path) -> Image:
     data = np.fromfile(path, dtype=np.uint8)
     image = cv2.imdecode(data, cv2.IMREAD_COLOR) if data.size else None
     if image is None:
@@ -12,7 +16,7 @@ def read_image(path):
     return image
 
 
-def save_image(path, image, *, run=None):
+def save_image(path: Path, image: Image | None, *, run: RunDirectory | None = None) -> None:
     if image is None:
         raise ValueError("문서의 네 꼭짓점을 찾지 못했습니다.")
     if path.suffix.lower() not in {".jpg", ".jpeg", ".png"}:

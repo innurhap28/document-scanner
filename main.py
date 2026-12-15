@@ -9,7 +9,7 @@ from document_scanner.preview import preview
 from document_scanner.scanner import scan
 
 
-def main():
+def main() -> None:
     parser = argparse.ArgumentParser(description="문서 사진을 정면 스캔본으로 보정합니다.")
     parser.add_argument("image", type=Path)
     parser.add_argument("-o", "--output", type=Path)
@@ -31,9 +31,9 @@ def main():
         else:
             preview(image, output, args.blur, args.low, args.high)
     except (OSError, ValueError, cv2.error) as exc:
-        parser.exit(1, f"스캔 실패: {exc}\n")
+        parser.exit(1, f"스캔 실패 [{type(exc).__name__}]: {exc}\n")
     except KeyboardInterrupt:
-        parser.exit(1, "사용자에 의해 종료되었습니다.\n")
+        parser.exit(130, "사용자에 의해 종료되었습니다.\n")
 
 
 if __name__ == "__main__":
