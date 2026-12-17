@@ -44,6 +44,8 @@ python main.py "문서 사진.jpg"
 
 원본, 전처리, 엣지, 윤곽, 결과 창이 열린다. Contours 창에서 블러와 Canny 임계값을 조절한다. 블러 슬라이더 값이 n이면 커널 크기는 2n+1이다. `s`로 현재 결과를 저장하고 `q` 또는 Esc로 종료한다.
 
+Contours 창 좌측 상단의 `RECOMMENDED`에는 사진을 열 때 한 번 계산한 추천값이 표시된다. 블러 커널은 주변 픽셀의 중앙값과의 밝기 차이로, Canny 상한은 블러 적용 후 0보다 큰 그래디언트 크기의 90백분위수로 추정한다. 초기 트랙바는 실행 옵션을 따르며, `R` 키로 세 추천값을 한 번에 적용할 수 있다. 적용 후에도 각 트랙바를 개별 조절할 수 있다.
+
 스캔 결과는 기본적으로 `outputs/scans/YYYY-MM-DD_HH-MM-SS/`에 저장한다. 폴더는 첫 저장 시 생성한다. 폴더명은 실행 시점의 로컬 시각이며, 같은 초의 폴더가 이미 있으면 이름 끝에 `_01`, `_02`가 차례로 붙는다.
 
 미리보기에서 `s`를 누르면 같은 실행 폴더에 저장 순번, 적용된 블러 커널 크기, Canny 하한·상한을 담은 파일이 생긴다. 예를 들어 기본값으로 저장한 뒤 블러를 7로 바꿔 다시 저장하면 다음 두 파일이 생긴다.
@@ -97,6 +99,7 @@ python -m unittest discover -s tests -v
 | [main.py](main.py) | `main()`이 입력 경로와 옵션을 확인하고 미리보기 또는 창 없는 스캔을 실행한다. |
 | [scanner.py](document_scanner/scanner.py) | `scan()`이 전체 처리를 맡는다. `find_document()`와 `order_corners()`가 문서의 네 꼭짓점을 찾고 정렬하며, `rectify()`가 투시 보정과 이진화를 수행한다. `Scan`은 단계별 이미지와 꼭짓점을 담는다. |
 | [preview.py](document_scanner/preview.py) | `preview()`가 트랙바 변경 시 스캔을 다시 실행하고 저장·종료 키를 처리한다. `show()`는 창에 맞게 이미지를 축소해 표시한다. |
+| [recommend.py](document_scanner/recommend.py) | `recommend()`가 미리보기에 표시할 블러 커널과 Canny 임계값을 계산한다. |
 | [image_io.py](document_scanner/image_io.py) | `read_image()`가 파일을 컬러 이미지로 읽고, `save_image()`가 결과를 JPG 또는 PNG로 저장한다. |
 | [output.py](document_scanner/output.py) | `RunDirectory.for_write()`가 첫 저장 시 실행 폴더를 만들고 이후 저장에서도 같은 폴더를 사용한다. |
 | [evaluate.py](document_scanner/evaluate.py) | `evaluate()`가 표준 사진을 설정별로 스캔하고 비교 이미지와 CSV를 만든다. `BrightnessRow`는 사진별 밝기, `MeasurementRow`는 사진·설정별 평가 결과 한 행의 타입이다. |

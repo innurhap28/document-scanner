@@ -9,6 +9,8 @@ import cv2
 import numpy as np
 
 from document_scanner.preview import preview
+from document_scanner.recommend import recommend
+from document_scanner.scanner import scan
 
 MAIN = Path(__file__).resolve().parents[1] / "main.py"
 
@@ -47,18 +49,49 @@ class ScannerRegressionTests(unittest.TestCase):
 
     def test_preview_saves_only_on_request_with_applied_parameters(self):
         # GUI 호출만 대체하고 스캔과 파일 저장은 실제 경로로 실행한다.
-        with patch("document_scanner.preview.cv2", wraps=cv2) as gui:
+        with patch("document_scanner.preview.cv2", wraps=cv2) as gui, \
+                patch("document_scanner.preview.recommend", return_value=(9, 40, 120)) as suggest:
             for name in ("namedWindow", "imshow", "createTrackbar", "destroyAllWindows"):
                 getattr(gui, name).return_value = None
             gui.WND_PROP_VISIBLE = cv2.WND_PROP_VISIBLE
             gui.INTER_AREA = cv2.INTER_AREA
+            gui.FONT_HERSHEY_SIMPLEX = cv2.FONT_HERSHEY_SIMPLEX
+            gui.LINE_AA = cv2.LINE_AA
+            gui.setTrackbarPos.return_value = None
             gui.getWindowProperty.return_value = 1
-            gui.getTrackbarPos.side_effect = [2, 50, 150] * 2 + [3, 60, 160] * 2
-            gui.waitKey.side_effect = list(map(ord, "qssq"))
+            gui.getTrackbarPos.side_effect = [2, 50, 150] * 2 + [3, 60, 160] * 2 + [4, 40, 120] * 2
+            gui.waitKeyEx.side_effect = list(map(ord, "qsSㄱㄴㅂ"))
             output = self.root / "scans" / "doc.png"
             preview(self.image, output, 5, 50, 150)
+            suggest.assert_called_once_with(self.image)
             self.assertFalse(output.parent.exists())
+            suggest.reset_mock()
             preview(self.image, output, 5, 50, 150)
+            suggest.assert_called_once_with(self.image)
+            self.assertEqual([call.args for call in gui.setTrackbarPos.call_args_list],
+                             [("Blur (2n+1)", "Contours", 4), ("Canny low", "Contours", 40),
+                              ("Canny high", "Contours", 120)])
+            self.assertEqual([call.args[2] for call in gui.createTrackbar.call_args_list], [2, 50, 150] * 2)
+            captions = [call.args[1] for call in gui.putText.call_args_list]
+            self.assertIn("RECOMMENDED", captions)
+            self.assertIn("[R] Apply recommended [S] Save [Q] Quit", captions)
         directory, = output.parent.iterdir()
         self.assertEqual(sorted(p.name for p in directory.iterdir()),
-                         ["doc_001_blur5_low50_high150.png", "doc_002_blur7_low60_high160.png"])
+                         ["doc_001_blur5_low50_high150.png", "doc_002_blur7_low60_high160.png",
+                          "doc_003_blur9_low40_high120.png"])
+        saved = cv2.imread(str(directory / "doc_003_blur9_low40_high120.png"), cv2.IMREAD_GRAYSCALE)
+        np.testing.assert_array_equal(saved, scan(self.image, 9, 40, 120).result)
+
+    def test_recommendation_responds_to_noise_and_contrast(self):
+        flat = np.full((64, 64), 128, np.uint8)
+        noisy = np.random.default_rng(7).normal(128, 25, flat.shape).astype(np.uint8)
+        def settings(gray):
+            return recommend(cv2.cvtColor(gray, cv2.COLOR_GRAY2BGR))
+
+        self.assertGreater(settings(noisy)[0], settings(flat)[0])
+        flat[:, 32:] = 138
+        weak_high = settings(flat)[2]
+        flat[:, 32:] = 200
+        _, low, high = settings(flat)
+        self.assertGreater(high, weak_high)
+        self.assertTrue(0 <= low < high <= 255)
