@@ -5,10 +5,11 @@ import numpy as np
 
 from .image_io import save_image
 from .output import RunDirectory
-from .scanner import Image, scan
+from .scanner import BLUR_SIZES, MAX_CANNY_THRESHOLD, Image, scan
 
 
 def show(name: str, image: Image) -> None:
+    """가로세로 비율을 유지한 미리보기 표시"""
     h, w = image.shape[:2]
     scale = min(1, 520 / w, 460 / h)
     size = (max(1, round(w * scale)), max(1, round(h * scale)))
@@ -16,12 +17,17 @@ def show(name: str, image: Image) -> None:
 
 
 def preview(image: Image, output: Path, blur: int, low: int, high: int) -> None:
+    """트랙바로 조절하는 스캔 미리보기
+
+    s 키로 저장하면 실행 폴더의 파일명에 순번과 현재 설정이 포함된다.
+    """
     run = RunDirectory(output.parent)
     panel = "Contours"
     cv2.namedWindow(panel)
     labels = ("Blur (2n+1)", "Canny low", "Canny high")
     try:
-        for label, value, limit in zip(labels, (blur // 2, low, high), (15, 255, 255)):
+        limits = (BLUR_SIZES[-1] // 2, MAX_CANNY_THRESHOLD, MAX_CANNY_THRESHOLD)
+        for label, value, limit in zip(labels, (blur // 2, low, high), limits):
             cv2.createTrackbar(label, panel, value, limit, lambda _: None)
         show("Original", image)
         save_number = 1
@@ -31,7 +37,7 @@ def preview(image: Image, output: Path, blur: int, low: int, high: int) -> None:
             if values != previous:
                 radius, low, high = values
                 if low >= high:
-                    low = min(low, 254)
+                    low = min(low, MAX_CANNY_THRESHOLD - 1)
                     high = low + 1
                     cv2.setTrackbarPos(labels[1], panel, low)
                     cv2.setTrackbarPos(labels[2], panel, high)

@@ -9,6 +9,10 @@ from .scanner import Image
 
 
 def read_image(path: str | Path) -> Image:
+    """이미지 파일의 BGR 디코딩
+
+    빈 파일이거나 디코딩할 수 없으면 ValueError가 발생한다.
+    """
     data = np.fromfile(path, dtype=np.uint8)
     image = cv2.imdecode(data, cv2.IMREAD_COLOR) if data.size else None
     if image is None:
@@ -17,6 +21,10 @@ def read_image(path: str | Path) -> Image:
 
 
 def save_image(path: Path, image: Image | None, *, run: RunDirectory | None = None) -> None:
+    """JPG 또는 PNG 파일 저장
+
+    run을 지정하면 실행 폴더에 저장한다. 파일명이 겹치면 FileExistsError가 발생한다.
+    """
     if image is None:
         raise ValueError("문서의 네 꼭짓점을 찾지 못했습니다.")
     if path.suffix.lower() not in {".jpg", ".jpeg", ".png"}:

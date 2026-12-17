@@ -1,4 +1,4 @@
-"""표준 ZIP의 수록 순서로 밝기 분포와 육안 판정용 비교표를 만든다."""
+"""표준 ZIP의 밝기 분석 및 스캔 결과 비교"""
 import argparse
 import csv
 from collections.abc import Mapping, Sequence
@@ -16,18 +16,24 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
 from .output import RunDirectory
-from .scanner import Image, Scan, find_document, scan
+from .scanner import DEFAULT_BLUR, DEFAULT_HIGH, DEFAULT_LOW, Image, Scan, find_document, scan
 
 
 SETTINGS = {
-    "default": (5, 50, 150), "weak": (3, 15, 60), "strong": (9, 80, 200),
-    "blur_1": (1, 50, 150), "blur_31": (31, 50, 150),
-    "canny_low": (5, 1, 10), "canny_high": (5, 200, 250),
+    "default": (DEFAULT_BLUR, DEFAULT_LOW, DEFAULT_HIGH),
+    "weak": (3, 15, 60), "strong": (9, 80, 200),
+    "blur_1": (1, DEFAULT_LOW, DEFAULT_HIGH), "blur_31": (31, DEFAULT_LOW, DEFAULT_HIGH),
+    "canny_low": (DEFAULT_BLUR, 1, 10), "canny_high": (DEFAULT_BLUR, 200, 250),
 }
+COMPARISON_PHOTOS = (9, 20)
+COMPARISON_SETTINGS = ("default", "canny_high")
+HISTOGRAM_BINS = 32
 REVIEWS = Path(__file__).resolve().parents[1] / "reports" / "reviews.csv"
 
 
 class BrightnessRow(TypedDict):
+    """사진별 평균 밝기와 회색조 값 64 미만의 픽셀 비율"""
+
     number: int
     group: str
     mean_gray: float
@@ -35,6 +41,8 @@ class BrightnessRow(TypedDict):
 
 
 class MeasurementRow(TypedDict):
+    """사진과 설정별 스캔 결과 및 육안 판정"""
+
     number: int
     file: str
     group: str
@@ -56,6 +64,10 @@ def write_csv(path: Path, rows: Sequence[Mapping[str, object]]) -> None:
 
 
 def result_signature(stages: Scan) -> str:
+    """꼭짓점과 보정본의 판정 대조용 해시
+
+    미검출 시에는 문자열 "none"을 반환한다.
+    """
     if stages.corners is None or stages.result is None:
         return "none"
     digest = sha256(stages.corners.tobytes())
@@ -80,22 +92,25 @@ def review_tile(image: Image, stages: Scan, number: int) -> Image:
     if stages.corners is not None:
         cv2.polylines(marked, [stages.corners.astype(np.int32)], True, (0, 0, 255),
                       max(2, round(max(image.shape[:2]) / 200)))
-    right = np.full((180, 180, 3), 235, np.uint8)
+    left = thumbnail(marked)
     if stages.result is None:
-        cv2.putText(right, "No candidate", (12, 90), 0, 0.55, (60, 60, 60), 1)
+        right = np.full_like(left, 235)
+        cv2.putText(right, "No candidate", (12, right.shape[0] // 2), 0, 0.55, (60, 60, 60), 1)
     else:
         right = thumbnail(stages.result)
-    tile = cv2.vconcat([cv2.hconcat([thumbnail(marked), right]), np.full((24, 360, 3), 255, np.uint8)])
-    cv2.putText(tile, f"{number:02}", (5, 198), 0, 0.55, (40, 40, 40), 1)
+    pair = cv2.hconcat([left, right])
+    tile = cv2.copyMakeBorder(pair, 0, 24, 0, 0, cv2.BORDER_CONSTANT, value=(255, 255, 255))
+    cv2.putText(tile, f"{number:02}", (5, pair.shape[0] + 18), 0, 0.55, (40, 40, 40), 1)
     return np.asarray(tile, dtype=np.uint8)
 
 
 def histograms(distributions: Sequence[NDArray[np.float32]], groups: Sequence[str], output: Path) -> None:
     fig, axes = plt.subplots(1, 2, figsize=(10, 4), sharey=True)
+    centers = (np.arange(HISTOGRAM_BINS) + 0.5) * (256 / HISTOGRAM_BINS)
     for ax, frontal, title in zip(axes, (True, False), ("Frontal / simple", "Difficult scenes")):
         group = [hist for label, hist in zip(groups, distributions) if (label == "정면") == frontal]
-        ax.plot(np.arange(32) * 8 + 4, np.array(group).T, color="gray", alpha=0.35)
-        ax.plot(np.arange(32) * 8 + 4, np.mean(group, axis=0), label="Group mean")
+        ax.plot(centers, np.array(group).T, color="gray", alpha=0.35)
+        ax.plot(centers, np.mean(group, axis=0), label="Group mean")
         ax.set(title=f"{title} (n={len(group)})", xlabel="Grayscale intensity", xlim=(0, 255))
         ax.legend()
     axes[0].set_ylabel("Fraction of pixels per bin")
@@ -109,10 +124,11 @@ def save_comparisons(output: Path, tiles: dict[str, list[Image]]) -> None:
         rows = [cv2.hconcat(group[i:i + 4]) for i in range(0, len(group), 4)]
         if not cv2.imwrite(str(output / f"{name}.jpg"), cv2.vconcat(rows)):
             raise OSError(f"{name} 비교표 저장 실패")
-    comparison = [cv2.hconcat([tiles[name][i - 1] for name in ("default", "canny_high")])
-                  for i in (9, 20)]
-    header = np.full((34, 720, 3), 255, np.uint8)
-    for x, name in ((10, "default"), (370, "canny_high")):
+    comparison = [cv2.hconcat([tiles[name][i - 1] for name in COMPARISON_SETTINGS])
+                  for i in COMPARISON_PHOTOS]
+    header = np.full((34, comparison[0].shape[1], 3), 255, np.uint8)
+    for index, name in enumerate(COMPARISON_SETTINGS):
+        x = 10 + index * tiles[name][0].shape[1]
         blur, low, high = SETTINGS[name]
         cv2.putText(header, f"Blur {blur} / Canny {low}, {high}", (x, 23),
                     cv2.FONT_HERSHEY_SIMPLEX, 0.6, (30, 30, 30), 1, cv2.LINE_AA)
@@ -121,6 +137,10 @@ def save_comparisons(output: Path, tiles: dict[str, list[Image]]) -> None:
 
 
 def save_summaries(output: Path, brightness: list[BrightnessRow], measurements: list[MeasurementRow]) -> None:
+    """촬영 조건별 밝기와 설정별 판정 집계
+
+    재검토가 남은 그룹은 성공률을 비워 둔다.
+    """
     summary = []
     for frontal, label in ((True, "정면"), (False, "어려운 조건")):
         group_brightness = [row for row in brightness if (row["group"] == "정면") == frontal]
@@ -152,6 +172,10 @@ def save_summaries(output: Path, brightness: list[BrightnessRow], measurements: 
 
 
 def evaluate(archive: Path, output: Path) -> None:
+    """표준 사진 20장의 설정별 평가 및 결과 저장
+
+    ZIP 수록 순서로 스캔하며, 기존 판정과 서명이 다른 문서 후보는 재검토로 기록한다.
+    """
     with REVIEWS.open(encoding="utf-8", newline="") as stream:
         reviews = {(r["image_sha256"], r["setting"]): r for r in csv.DictReader(stream)}
     run = RunDirectory(output)
@@ -170,7 +194,7 @@ def evaluate(archive: Path, output: Path) -> None:
                 raise ValueError(f"{i:02}번 이미지 디코딩 실패")
             image = np.asarray(decoded, dtype=np.uint8)
             gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
-            hist = cv2.calcHist([gray], [0], None, [32], [0, 256]).ravel()
+            hist = cv2.calcHist([gray], [0], None, [HISTOGRAM_BINS], [0, 256]).ravel()
             distributions.append(hist / gray.size)
             image_id = sha256(image.data).hexdigest()
             reference = reviews.get((image_id, "default"))
@@ -193,7 +217,7 @@ def evaluate(archive: Path, output: Path) -> None:
                     blur=params[0], low=params[1], high=params[2], image_sha256=image_id,
                     result_signature=signature, candidate=int(stages.corners is not None), verdict=verdict,
                 ))
-                if i in (9, 20) and name in ("default", "canny_high"):
+                if i in COMPARISON_PHOTOS and name in COMPARISON_SETTINGS:
                     _, thresholded = cv2.threshold(stages.blurred, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
                     bright = np.asarray(thresholded, dtype=np.uint8)
                     empty = np.zeros_like(bright)

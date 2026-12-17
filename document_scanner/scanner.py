@@ -8,9 +8,22 @@ from numpy.typing import ArrayLike, NDArray
 Image = NDArray[np.uint8]
 Corners = NDArray[np.float32]
 
+DEFAULT_BLUR = 5
+DEFAULT_LOW = 50
+DEFAULT_HIGH = 150
+BLUR_SIZES = range(1, 32, 2)
+MAX_CANNY_THRESHOLD = 255
+MAX_DETECTION_SIDE = 1200
+
 
 @dataclass
 class Scan:
+    """문서 검출 중간 이미지와 보정 결과
+
+    blurred와 edges는 검출 해상도, corners는 원본 픽셀 좌표를 사용한다.
+    미검출 시 corners와 result는 None이다.
+    """
+
     blurred: Image
     edges: Image
     corners: Corners | None
@@ -18,7 +31,7 @@ class Scan:
 
 
 def order_corners(points: ArrayLike) -> Corners:
-    """중심을 기준으로 시계 방향으로 돌며 좌상단부터 배치한다."""
+    """좌상단부터 시계 방향으로 꼭짓점 정렬"""
     points = np.asarray(points, dtype=np.float32).reshape(4, 2)
     delta = points - points.mean(axis=0)
     ring = points[np.argsort(np.arctan2(delta[:, 1], delta[:, 0]))]
@@ -27,6 +40,10 @@ def order_corners(points: ArrayLike) -> Corners:
 
 
 def find_document(edges: Image, bright: Image) -> Corners | None:
+    """Canny 에지와 Otsu 밝기 마스크를 이용한 문서 꼭짓점 검출
+
+    조건에 맞는 볼록 사각형이 없으면 None을 반환한다.
+    """
     outlines, _ = cv2.findContours(edges, cv2.RETR_LIST, cv2.CHAIN_APPROX_SIMPLE)
     regions, _ = cv2.findContours(bright, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
     h, w = edges.shape
@@ -46,6 +63,10 @@ def find_document(edges: Image, bright: Image) -> Corners | None:
 
 
 def rectify(gray: Image, corners: Corners) -> Image:
+    """회색조 문서의 투시 보정 및 이진화
+
+    꼭짓점은 좌상단부터 시계 방향으로 전달한다.
+    """
     top_left, top_right, bottom_right, bottom_left = corners
     width = max(np.linalg.norm(top_right - top_left), np.linalg.norm(bottom_right - bottom_left))
     height = max(np.linalg.norm(bottom_left - top_left), np.linalg.norm(bottom_right - top_right))
@@ -57,13 +78,24 @@ def rectify(gray: Image, corners: Corners) -> Image:
                                  cv2.THRESH_BINARY, 31, 10)
 
 
-def scan(image: Image, blur: int = 5, low: int = 50, high: int = 150) -> Scan:
-    if blur not in range(1, 32, 2) or not 0 <= low < high <= 255:
-        raise ValueError("블러는 1~31 사이 홀수, 임계값은 0 ≤ low < high ≤ 255로 지정하세요.")
+def validate_settings(blur: int, low: int, high: int) -> None:
+    """블러 크기와 Canny 임계값 검증
+
+    허용 범위를 벗어나면 ValueError가 발생한다.
+    """
+    if blur not in BLUR_SIZES:
+        raise ValueError(f"블러는 {BLUR_SIZES[0]}~{BLUR_SIZES[-1]} 사이 홀수로 지정하세요.")
+    if not 0 <= low < high <= MAX_CANNY_THRESHOLD:
+        raise ValueError(f"임계값은 0 ≤ low < high ≤ {MAX_CANNY_THRESHOLD}로 지정하세요.")
+
+
+def scan(image: Image, blur: int = DEFAULT_BLUR, low: int = DEFAULT_LOW, high: int = DEFAULT_HIGH) -> Scan:
+    """BGR 사진의 문서 검출 및 스캔본 생성"""
+    validate_settings(blur, low, high)
     gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
     # 윤곽선 탐색 비용만 줄이고 최종 스캔은 원본 해상도로 만든다.
     h, w = gray.shape
-    scale = min(1, 1200 / max(h, w))
+    scale = min(1, MAX_DETECTION_SIDE / max(h, w))
     preview = cv2.resize(gray, (max(1, round(w * scale)), max(1, round(h * scale))),
                          interpolation=cv2.INTER_AREA)
     blurred = cv2.GaussianBlur(preview, (blur, blur), 0)

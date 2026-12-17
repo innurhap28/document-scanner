@@ -5,6 +5,10 @@ from pathlib import Path
 
 
 def create_run_directory(parent: Path, timestamp: str) -> Path:
+    """실행 시각을 이름으로 쓰는 폴더 생성
+
+    이름이 겹치면 _01부터 순번을 붙인다.
+    """
     parent.mkdir(parents=True, exist_ok=True)
     index = 0
     while True:
@@ -19,6 +23,8 @@ def create_run_directory(parent: Path, timestamp: str) -> Path:
 
 
 class RunDirectory:
+    """첫 저장 시 생성해 실행 내내 사용하는 폴더"""
+
     def __init__(self, parent: Path) -> None:
         self.parent = parent
         self.timestamp = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
@@ -26,6 +32,10 @@ class RunDirectory:
 
     @contextmanager
     def for_write(self) -> Iterator[Path]:
+        """쓰기용 폴더 경로 제공
+
+        첫 쓰기에 실패하면 새로 만든 빈 폴더를 정리한다.
+        """
         if self.path is not None:
             yield self.path
             return
