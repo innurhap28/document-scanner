@@ -1,6 +1,7 @@
 import subprocess
 import sys
 import unittest
+from contextlib import contextmanager
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
@@ -8,6 +9,7 @@ from unittest.mock import patch
 import cv2
 import numpy as np
 
+from document_scanner.image_io import save_image
 from document_scanner.preview import preview
 from document_scanner.recommend import recommend
 from document_scanner.scanner import DocumentNotFoundError, scan
@@ -37,6 +39,24 @@ class ScannerRegressionTests(unittest.TestCase):
         output.write_bytes(b"existing file")
         self.assertNotEqual(self.run_cli("-o", "scan.png").returncode, 0)
         self.assertEqual(output.read_bytes(), b"existing file")
+
+    def test_failed_write_allows_retry_at_same_path(self):
+        output = self.root / "scan.png"
+        open_file = Path.open
+
+        @contextmanager
+        def interrupted_write(path, mode):
+            with open_file(path, mode) as stream:
+                yield stream
+                raise OSError("flush failed")
+
+        with patch.object(Path, "open", interrupted_write):
+            with self.assertRaisesRegex(OSError, "flush failed"):
+                save_image(output, self.image)
+
+        self.assertFalse(output.exists())
+        save_image(output, self.image)
+        np.testing.assert_array_equal(cv2.imread(str(output)), self.image)
 
     def test_default_output_created_only_for_detected_document(self):
         self.image[:] = 0

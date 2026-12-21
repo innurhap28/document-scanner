@@ -1,4 +1,4 @@
-from contextlib import nullcontext
+from contextlib import nullcontext, suppress
 from pathlib import Path
 
 import cv2
@@ -39,6 +39,12 @@ def save_image(path: Path, image: Image | None, *, run: RunDirectory | None = No
         destination = run.for_write()
     with destination as directory:
         path = directory / path.name
-        with path.open("xb") as stream:
-            stream.write(encoded.tobytes())
+        new_file = path.open("xb")
+        try:
+            with new_file as stream:
+                stream.write(encoded.tobytes())
+        except BaseException:
+            with suppress(OSError):
+                path.unlink()
+            raise
     print(f"저장 완료: {path}")
