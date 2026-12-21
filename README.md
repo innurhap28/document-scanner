@@ -1,6 +1,63 @@
-# A 3-1. 휴대폰으로 찍은 종이를 똑바르게 펴서 스캔하게 만들기⁠⁠⁠⁠⁠⁠⁠
+# A 3-1. 휴대폰으로 찍은 종이를 똑바르게 펴서 스캔하게 만들기
 
-## 스캔 흐름
+휴대폰으로 비스듬히 찍은 영수증이나 서류 사진에서 종이의 네 모서리를 찾아, 정면에서 본 듯한 흑백 스캔본으로 저장하는 OpenCV 프로젝트.
+
+## 설치
+
+Python 3.10 이상이 필요합니다. 
+
+**macOS · Linux**
+
+```sh
+python3 -m venv .venv
+source .venv/bin/activate
+```
+
+**Windows PowerShell**
+
+```powershell
+py -3 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+```
+
+가상환경을 활성화한 상태에서 필요한 패키지를 설치합니다.
+
+```sh
+python -m pip install -r requirements.txt
+```
+
+## 사용 방법
+
+### 사진을 확인하고 저장하기
+
+1. 문서 한 장의 네 모서리와 주변 바닥이 함께 보이는 사진을 준비하세요. 아래 명령에서 `영수증.jpg`를 내 사진의 경로로 바꿔 실행합니다.
+
+   ```sh
+   python main.py "영수증.jpg"
+   ```
+
+2. `Contours` 창에서 빨간 선이 종이의 네 변을 따라가는지, `Result` 창에서 글씨와 여백이 잘리지 않았는지 확인하세요. 표나 글자만 잡혔거나 `Document not found`가 보이면 `r`을 눌러 사진에 맞는 추천값을 적용해 보세요. 같은 창의 블러와 Canny 슬라이더를 움직이면 결과를 바로 비교할 수 있습니다.
+3. 원하는 결과가 보이면 미리보기 창에서 `s`를 눌러 저장하고 `q` 또는 `Esc`로 닫으세요. 터미널의 `저장 완료` 메시지에 파일 경로가 표시됩니다.
+
+첫 저장 때 `outputs/scans/` 아래에 실행 시각으로 이름을 붙인 폴더가 생깁니다. 예를 들어 기본 설정으로 저장한 첫 파일 이름은 `영수증_scan_001_blur5_low50_high150.png`입니다. 설정을 바꾸고 다시 `s`를 누르면 같은 폴더에 `002`번 파일이 생겨 두 결과를 비교할 수 있습니다.
+
+### 창 없이 바로 저장하기
+
+```sh
+python main.py "영수증.jpg" --no-gui -o "outputs/영수증.png"
+```
+
+이 명령은 보정한 사진을 `outputs/영수증.png`에 바로 저장합니다. 같은 이름의 파일이 이미 있으면 다른 이름을 지정하세요. `-o`를 생략하면 기본 실행 폴더에 `영수증_scan.png`가 생깁니다. 문서를 찾지 못하면 `DocumentNotFoundError`와 종료 코드 1을 반환합니다. 이때는 같은 사진을 미리보기로 열어 윤곽을 확인하고 설정을 조절해 보세요.
+
+### 실행 옵션
+
+| 옵션 | 사용 방법 |
+|---|---|
+| `-o`, `--output` | JPG 또는 PNG 경로를 지정합니다. 미리보기에서 `-o outputs/영수증.jpg`를 주면 `outputs/` 아래 실행 폴더에 순번과 설정값이 붙은 JPG를 저장합니다. |
+| `--blur` | 블러 커널 크기입니다. 1~31 사이 홀수를 쓰며 기본값은 5입니다. 미리보기 슬라이더의 값이 2이면 커널 크기는 5입니다(`2n+1`). |
+| `--low`, `--high` | Canny 하한과 상한입니다. 기본값은 각각 50과 150이며, `0 ≤ low < high ≤ 255` 범위에서 지정합니다. |
+
+## 코드 흐름
 
 ```mermaid
 flowchart TD
@@ -17,53 +74,6 @@ flowchart TD
     rectify -->|--no-gui| save
     detect -->|창 없이 실행 중 미검출| fail["오류 메시지 출력 후 종료"]
 ```
-
-## 개발 환경 설정
-
-Python 3.10 이상이 필요합니다. 프로젝트 루트에서 가상환경을 생성하고 활성화합니다.
-
-```sh
-python3.10 -m venv .venv
-source .venv/bin/activate
-```
-
-Windows PowerShell에서는 `py -3.10 -m venv .venv`로 생성하고 `.\.venv\Scripts\Activate.ps1`로 활성화합니다.
-
-문서 처리용 OpenCV와 NumPy, 밝기 히스토그램 시각화용 Matplotlib를 설치하고 버전을 확인합니다.
-
-```sh
-python -m pip install -r requirements.txt
-python -c "import cv2, numpy, matplotlib; print(cv2.__version__, numpy.__version__, matplotlib.__version__)"
-```
-
-## 스캔
-
-```sh
-python main.py "문서 사진.jpg"
-```
-
-원본, 전처리, 엣지, 윤곽, 결과 창이 열린다. Contours 창에서 블러와 Canny 임계값을 조절한다. 블러 슬라이더 값이 n이면 커널 크기는 2n+1이다. `s`로 현재 결과를 저장하고 `q` 또는 Esc로 종료한다.
-
-Contours 창 좌측 상단의 `RECOMMENDED`에는 사진을 열 때 한 번 계산한 추천값이 표시된다. 블러 커널은 주변 픽셀의 중앙값과의 밝기 차이로, Canny 상한은 블러 적용 후 0보다 큰 그래디언트 크기의 90백분위수로 추정한다. 초기 트랙바는 실행 옵션을 따르며, `R` 키로 세 추천값을 한 번에 적용할 수 있다. 적용 후에도 각 트랙바를 개별 조절할 수 있다.
-
-스캔 결과는 기본적으로 `outputs/scans/YYYY-MM-DD_HH-MM-SS/`에 저장한다. 폴더는 첫 저장 시 생성한다. 폴더명은 실행 시점의 로컬 시각이며, 같은 초의 폴더가 이미 있으면 이름 끝에 `_01`, `_02`가 차례로 붙는다.
-
-미리보기에서 `s`를 누르면 같은 실행 폴더에 저장 순번, 적용된 블러 커널 크기, Canny 하한·상한을 담은 파일이 생긴다. 예를 들어 기본값으로 저장한 뒤 블러를 7로 바꿔 다시 저장하면 다음 두 파일이 생긴다.
-
-```text
-문서 사진_scan_001_blur5_low50_high150.png
-문서 사진_scan_002_blur7_low50_high150.png
-```
-
-미리보기에서 `-o 경로/이름.jpg`를 주면 해당 경로 아래에 실행 폴더를 만들고 지정한 이름과 확장자를 사용한다.
-
-창 없이 실행하면 실행 폴더에 `문서 사진_scan.png`를 저장한다. 이때 `-o`로 파일을 명시하면 지정한 위치에 바로 저장하며, 파일이 이미 있으면 오류로 종료한다.
-
-```sh
-python main.py "문서 사진.jpg" --no-gui --blur 5 --low 50 --high 150 -o outputs/scan.png
-```
-
-문서의 네 꼭짓점을 찾지 못하면 `--no-gui`는 `DocumentNotFoundError`를 표시하고 종료 코드 1을 반환한다. 미리보기에서는 설정을 조정해 다시 검출할 수 있으며, 한 번도 문서를 찾지 못한 채 종료하면 같은 오류를 표시한다.
 
 ## 평가 재현
 
