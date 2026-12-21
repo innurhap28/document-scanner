@@ -39,8 +39,11 @@ def main() -> None:
     try:
         image = read_image(args.image)
         if args.no_gui:
+            result = scanner.scan(image, args.blur, args.low, args.high).result
+            if result is None:
+                raise scanner.DocumentNotFoundError()
             run = RunDirectory(output.parent) if args.output is None else None
-            save_image(output, scanner.scan(image, args.blur, args.low, args.high).result, run=run)
+            save_image(output, result, run=run)
         else:
             preview(image, output, args.blur, args.low, args.high)
     except (OSError, ValueError, cv2.error) as exc:

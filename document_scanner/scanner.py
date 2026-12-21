@@ -16,6 +16,11 @@ MAX_CANNY_THRESHOLD = 255
 MAX_DETECTION_SIDE = 1200
 
 
+class DocumentNotFoundError(ValueError):
+    def __init__(self) -> None:
+        super().__init__("입력 이미지에서 문서의 네 꼭짓점을 찾지 못했습니다.")
+
+
 @dataclass
 class Scan:
     """문서 검출 중간 이미지와 보정 결과

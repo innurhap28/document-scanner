@@ -10,7 +10,7 @@ import numpy as np
 
 from document_scanner.preview import preview
 from document_scanner.recommend import recommend
-from document_scanner.scanner import scan
+from document_scanner.scanner import DocumentNotFoundError, scan
 
 MAIN = Path(__file__).resolve().parents[1] / "main.py"
 
@@ -40,12 +40,26 @@ class ScannerRegressionTests(unittest.TestCase):
 
     def test_default_output_created_only_for_detected_document(self):
         self.image[:] = 0
-        self.assertNotEqual(self.run_cli().returncode, 0)
+        cv2.circle(self.image, (150, 100), 70, (255, 255, 255), -1)
+        failure = self.run_cli()
+        self.assertEqual(failure.returncode, 1)
+        self.assertIn("DocumentNotFoundError", failure.stderr)
         self.assertFalse((self.root / "outputs").exists())
         cv2.rectangle(self.image, (40, 30), (260, 170), (255, 255, 255), -1)
         result = self.run_cli()
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(len(list(self.root.glob("outputs/scans/*/문서_scan.png"))), 1)
+
+    def test_preview_reports_undetected_document_on_exit(self):
+        self.image[:] = 0
+        with patch("document_scanner.preview.cv2") as gui, patch("document_scanner.preview.show"):
+            gui.getWindowProperty.return_value = 1
+            gui.getTrackbarPos.side_effect = [2, 50, 150]
+            gui.waitKeyEx.return_value = ord("q")
+            with self.assertRaises(DocumentNotFoundError):
+                preview(self.image, self.root / "scan.png", 5, 50, 150)
+            gui.destroyAllWindows.assert_called_once()
+        self.assertFalse(list(self.root.iterdir()))
 
     def test_preview_saves_only_on_request_with_applied_parameters(self):
         # GUI 호출만 대체하고 스캔과 파일 저장은 실제 경로로 실행한다.

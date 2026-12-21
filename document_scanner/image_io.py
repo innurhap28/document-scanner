@@ -5,7 +5,7 @@ import cv2
 import numpy as np
 
 from .output import RunDirectory
-from .scanner import Image
+from .scanner import DocumentNotFoundError, Image
 
 
 def read_image(path: str | Path) -> Image:
@@ -26,7 +26,7 @@ def save_image(path: Path, image: Image | None, *, run: RunDirectory | None = No
     run을 지정하면 실행 폴더에 저장한다. 파일명이 겹치면 FileExistsError가 발생한다.
     """
     if image is None:
-        raise ValueError("문서의 네 꼭짓점을 찾지 못했습니다.")
+        raise DocumentNotFoundError()
     if path.suffix.lower() not in {".jpg", ".jpeg", ".png"}:
         raise ValueError("저장 형식은 JPG 또는 PNG를 사용하세요.")
     ok, encoded = cv2.imencode(path.suffix.lower(), image)

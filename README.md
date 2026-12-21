@@ -63,6 +63,8 @@ Contours 창 좌측 상단의 `RECOMMENDED`에는 사진을 열 때 한 번 계�
 python main.py "문서 사진.jpg" --no-gui --blur 5 --low 50 --high 150 -o outputs/scan.png
 ```
 
+문서의 네 꼭짓점을 찾지 못하면 `--no-gui`는 `DocumentNotFoundError`를 표시하고 종료 코드 1을 반환한다. 미리보기에서는 설정을 조정해 다시 검출할 수 있으며, 한 번도 문서를 찾지 못한 채 종료하면 같은 오류를 표시한다.
+
 ## 평가 재현
 
 [표준 데이터 ZIP](https://download.codyssey.kr/cv19_test_images.zip)을 받아 아래 명령을 실행한다. 압축을 풀 필요는 없다.

@@ -6,7 +6,7 @@ import numpy as np
 from .image_io import save_image
 from .recommend import recommend
 from .output import RunDirectory
-from .scanner import BLUR_SIZES, MAX_CANNY_THRESHOLD, Image, scan
+from .scanner import BLUR_SIZES, MAX_CANNY_THRESHOLD, DocumentNotFoundError, Image, scan
 
 
 def draw_hud(frame: Image, suggested: tuple[int, int, int]) -> Image:
@@ -69,6 +69,7 @@ def preview(image: Image, output: Path, blur: int, low: int, high: int) -> None:
         show("Original", image)
         save_number = 1
         previous = None
+        detected = None
         while cv2.getWindowProperty(panel, cv2.WND_PROP_VISIBLE) >= 1:
             values = tuple(cv2.getTrackbarPos(label, panel) for label in labels)
             if values != previous:
@@ -80,6 +81,7 @@ def preview(image: Image, output: Path, blur: int, low: int, high: int) -> None:
                     cv2.setTrackbarPos(labels[2], panel, high)
                 blur = 2 * radius + 1
                 stages = scan(image, blur, low, high)
+                detected = detected or stages.result is not None
                 overlay = image.copy()
                 if stages.corners is not None:
                     cv2.polylines(overlay, [stages.corners.astype(np.int32)], True, (0, 0, 255), 3)
@@ -109,5 +111,7 @@ def preview(image: Image, output: Path, blur: int, low: int, high: int) -> None:
                     name = f"{output.stem}_{save_number:03d}_blur{blur}_low{low}_high{high}{output.suffix}"
                     save_image(output.with_name(name), stages.result, run=run)
                     save_number += 1
+        if detected is False:
+            raise DocumentNotFoundError()
     finally:
         cv2.destroyAllWindows()
