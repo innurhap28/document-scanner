@@ -1,7 +1,7 @@
 """표준 ZIP의 밝기 분석 및 스캔 결과 비교"""
 import argparse
 import csv
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from hashlib import sha256
 from pathlib import Path
 from typing import TypedDict
@@ -16,7 +16,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
 from .output import RunDirectory
-from .scanner import DEFAULT_BLUR, DEFAULT_HIGH, DEFAULT_LOW, Image, Scan, find_document, scan
+from .scanner import DEFAULT_BLUR, DEFAULT_HIGH, DEFAULT_LOW, Image, Scan, find_document, otsu_mask, scan
 
 
 SETTINGS = {
@@ -152,8 +152,9 @@ def save_summaries(output: Path, brightness: list[BrightnessRow], measurements: 
         })
     write_csv(output / "brightness_summary.csv", summary)
     counts = []
+    groups = ["전체"] + sorted({row["group"] for row in measurements})
     for name in SETTINGS:
-        for group in ["전체"] + sorted({r["group"] for r in measurements}):
+        for group in groups:
             rows = [r for r in measurements if r["setting"] == name
                     and (group == "전체" or r["group"] == group)]
             success = sum(r["verdict"] == "성공" for r in rows)
@@ -169,6 +170,20 @@ def save_summaries(output: Path, brightness: list[BrightnessRow], measurements: 
                 "success_percent": 100 * success / len(rows) if rows and not pending else "",
             })
     write_csv(output / "summary.csv", counts)
+
+
+def _candidate_sources(number: int, setting: str, stages: Scan) -> Iterator[dict[str, object]]:
+    """Canny와 Otsu를 따로 적용했을 때의 후보를 평가 CSV에 기록한다."""
+    bright = otsu_mask(stages.blurred)
+    empty = np.zeros_like(bright)
+    for source, edges, mask in (("Canny", stages.edges, empty), ("Otsu", empty, bright)):
+        corners = find_document(edges, mask)
+        yield {
+            "number": number,
+            "setting": setting,
+            "source": source,
+            "preview_corners": corners.tolist() if corners is not None else "",
+        }
 
 
 def evaluate(archive: Path, output: Path) -> None:
@@ -218,17 +233,7 @@ def evaluate(archive: Path, output: Path) -> None:
                     result_signature=signature, candidate=int(stages.corners is not None), verdict=verdict,
                 ))
                 if i in COMPARISON_PHOTOS and name in COMPARISON_SETTINGS:
-                    _, thresholded = cv2.threshold(stages.blurred, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
-                    bright = np.asarray(thresholded, dtype=np.uint8)
-                    empty = np.zeros_like(bright)
-                    for source, edges, mask in (("Canny", stages.edges, empty), ("Otsu", empty, bright)):
-                        corners = find_document(edges, mask)
-                        diagnostics.append({
-                            "number": i,
-                            "setting": name,
-                            "source": source,
-                            "preview_corners": corners.tolist() if corners is not None else "",
-                        })
+                    diagnostics.extend(_candidate_sources(i, name, stages))
     with run.for_write() as output:
         save_comparisons(output, tiles)
     groups = [row["group"] for row in brightness]

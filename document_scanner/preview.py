@@ -6,7 +6,14 @@ import numpy as np
 from .image_io import save_image
 from .recommend import recommend
 from .output import RunDirectory
-from .scanner import BLUR_SIZES, MAX_CANNY_THRESHOLD, DocumentNotFoundError, Image, scan
+from .scanner import BLUR_SIZES, MAX_CANNY_THRESHOLD, DocumentNotFoundError, Image, Scan, scan
+
+
+_PANEL = "Contours"
+# 영문 키와 한글 두벌식 입력(호환 자모 및 첫소리 자모)을 모두 허용한다.
+_QUIT_KEYS = {27, *map(ord, "qQㅂㅃᄇᄈ")}
+_RECOMMEND_KEYS = set(map(ord, "rRㄱㄲᄀᄁ"))
+_SAVE_KEYS = set(map(ord, "sSㄴᄂ"))
 
 
 def draw_hud(frame: Image, suggested: tuple[int, int, int]) -> Image:
@@ -52,66 +59,69 @@ def show(name: str, image: Image, suggested: tuple[int, int, int] | None = None)
     cv2.imshow(name, frame)
 
 
+def _show_stages(image: Image, stages: Scan, suggested: tuple[int, int, int]) -> None:
+    overlay = image.copy()
+    if stages.corners is not None:
+        cv2.polylines(overlay, [stages.corners.astype(np.int32)], True, (0, 0, 255), 3)
+    show("Preprocessed", stages.blurred)
+    show("Edges", stages.edges)
+    show(_PANEL, overlay, suggested)
+    if stages.result is None:
+        missing = np.zeros((100, 320), np.uint8)
+        cv2.putText(missing, "Document not found", (15, 55), 0, 0.9, 255, 2)
+        show("Result", missing)
+    else:
+        show("Result", stages.result)
+
+
 def preview(image: Image, output: Path, blur: int, low: int, high: int) -> None:
     """트랙바로 조절하는 스캔 미리보기
 
     s 키로 저장하면 실행 폴더의 파일명에 순번과 현재 설정이 포함된다.
     """
     run = RunDirectory(output.parent)
-    panel = "Contours"
-    cv2.namedWindow(panel)
+    cv2.namedWindow(_PANEL)
     labels = ("Blur (2n+1)", "Canny low", "Canny high")
     try:
         suggested = recommend(image)
         limits = (BLUR_SIZES[-1] // 2, MAX_CANNY_THRESHOLD, MAX_CANNY_THRESHOLD)
         for label, value, limit in zip(labels, (blur // 2, low, high), limits):
-            cv2.createTrackbar(label, panel, value, limit, lambda _: None)
+            cv2.createTrackbar(label, _PANEL, value, limit, lambda _: None)
         show("Original", image)
         save_number = 1
         previous = None
-        detected = None
-        while cv2.getWindowProperty(panel, cv2.WND_PROP_VISIBLE) >= 1:
-            values = tuple(cv2.getTrackbarPos(label, panel) for label in labels)
+        document_ever_found: bool | None = None  # 첫 스캔 전
+        while cv2.getWindowProperty(_PANEL, cv2.WND_PROP_VISIBLE) >= 1:
+            values = tuple(cv2.getTrackbarPos(label, _PANEL) for label in labels)
             if values != previous:
                 radius, low, high = values
                 if low >= high:
                     low = min(low, MAX_CANNY_THRESHOLD - 1)
                     high = low + 1
-                    cv2.setTrackbarPos(labels[1], panel, low)
-                    cv2.setTrackbarPos(labels[2], panel, high)
+                    cv2.setTrackbarPos(labels[1], _PANEL, low)
+                    cv2.setTrackbarPos(labels[2], _PANEL, high)
                 blur = 2 * radius + 1
                 stages = scan(image, blur, low, high)
-                detected = detected or stages.result is not None
-                overlay = image.copy()
-                if stages.corners is not None:
-                    cv2.polylines(overlay, [stages.corners.astype(np.int32)], True, (0, 0, 255), 3)
-                show("Preprocessed", stages.blurred)
-                show("Edges", stages.edges)
-                show(panel, overlay, suggested)
-                if stages.result is None:
-                    missing = np.zeros((100, 320), np.uint8)
-                    cv2.putText(missing, "Document not found", (15, 55), 0, 0.9, 255, 2)
-                    show("Result", missing)
-                else:
-                    show("Result", stages.result)
+                document_ever_found = document_ever_found or stages.result is not None
+                _show_stages(image, stages, suggested)
                 previous = values
             # 한글 두벌식 자모까지 구분하도록 전체 키 코드를 읽는다.
             key = cv2.waitKeyEx(40)
-            if key in (27, ord("q"), ord("Q"), ord("ㅂ"), ord("ㅃ"), ord("ᄇ"), ord("ᄈ")):
+            if key in _QUIT_KEYS:
                 break
-            if key in (ord("r"), ord("R"), ord("ㄱ"), ord("ㄲ"), ord("ᄀ"), ord("ᄁ")):
+            if key in _RECOMMEND_KEYS:
                 kernel, suggested_low, suggested_high = suggested
                 for label, position in zip(labels, (kernel // 2, suggested_low, suggested_high)):
-                    cv2.setTrackbarPos(label, panel, position)
+                    cv2.setTrackbarPos(label, _PANEL, position)
                 previous = None
-            if key in (ord("s"), ord("S"), ord("ㄴ"), ord("ᄂ")):
+            if key in _SAVE_KEYS:
                 if stages.result is None:
                     print("검출된 문서가 없습니다. 블러나 임계값을 조정하세요.")
                 else:
                     name = f"{output.stem}_{save_number:03d}_blur{blur}_low{low}_high{high}{output.suffix}"
                     save_image(output.with_name(name), stages.result, run=run)
                     save_number += 1
-        if detected is False:
+        if document_ever_found is False:
             raise DocumentNotFoundError()
     finally:
         cv2.destroyAllWindows()

@@ -94,19 +94,33 @@ def validate_settings(blur: int, low: int, high: int) -> None:
         raise ValueError(f"임계값은 0 ≤ low < high ≤ {MAX_CANNY_THRESHOLD}로 지정하세요.")
 
 
+def detection_image(gray: Image) -> Image:
+    """긴 변이 검출 해상도를 초과하면 비율을 유지해 축소한다."""
+    height, width = gray.shape
+    longest_side = max(height, width)
+    if longest_side <= MAX_DETECTION_SIDE:
+        return gray
+    scale = MAX_DETECTION_SIDE / longest_side
+    size = (max(1, round(width * scale)), max(1, round(height * scale)))
+    return cv2.resize(gray, size, interpolation=cv2.INTER_AREA)
+
+
+def otsu_mask(blurred: Image) -> Image:
+    """블러 영상에서 밝은 영역의 윤곽을 찾기 위한 마스크를 만든다."""
+    _, mask = cv2.threshold(blurred, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
+    return mask
+
+
 def scan(image: Image, blur: int = DEFAULT_BLUR, low: int = DEFAULT_LOW, high: int = DEFAULT_HIGH) -> Scan:
     """BGR 사진의 문서 검출 및 스캔본 생성"""
     validate_settings(blur, low, high)
     gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
     # 윤곽선 탐색 비용만 줄이고 최종 스캔은 원본 해상도로 만든다.
     h, w = gray.shape
-    scale = min(1, MAX_DETECTION_SIDE / max(h, w))
-    preview = cv2.resize(gray, (max(1, round(w * scale)), max(1, round(h * scale))),
-                         interpolation=cv2.INTER_AREA)
+    preview = detection_image(gray)
     blurred = cv2.GaussianBlur(preview, (blur, blur), 0)
     edges = cv2.Canny(blurred, low, high)
-    _, bright = cv2.threshold(blurred, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
-    corners = find_document(edges, bright)
+    corners = find_document(edges, otsu_mask(blurred))
     result = None
     if corners is not None:
         corners *= np.float32([w / edges.shape[1], h / edges.shape[0]])
