@@ -4,24 +4,6 @@ from datetime import datetime
 from pathlib import Path
 
 
-def create_run_directory(parent: Path, timestamp: str) -> Path:
-    """실행 시각을 이름으로 쓰는 폴더 생성
-
-    이름이 겹치면 _01부터 순번을 붙인다.
-    """
-    parent.mkdir(parents=True, exist_ok=True)
-    index = 0
-    while True:
-        name = timestamp if index == 0 else f"{timestamp}_{index:02d}"
-        directory = parent / name
-        try:
-            directory.mkdir()
-        except FileExistsError:
-            index += 1
-        else:
-            return directory
-
-
 class RunDirectory:
     """첫 저장 시 생성해 실행 내내 사용하는 폴더"""
 
@@ -39,7 +21,7 @@ class RunDirectory:
         if self.path is not None:
             yield self.path
             return
-        self.path = create_run_directory(self.parent, self.timestamp)
+        self.path = _create_run_directory(self.parent, self.timestamp)
         try:
             yield self.path
         except BaseException:
@@ -48,3 +30,21 @@ class RunDirectory:
                 self.path.rmdir()
                 self.path = None
             raise
+
+
+def _create_run_directory(parent: Path, timestamp: str) -> Path:
+    """실행 시각을 이름으로 쓰는 폴더 생성
+
+    이름이 겹치면 _01부터 순번을 붙인다.
+    """
+    parent.mkdir(parents=True, exist_ok=True)
+    index = 0
+    while True:
+        name = timestamp if index == 0 else f"{timestamp}_{index:02d}"
+        directory = parent / name
+        try:
+            directory.mkdir()
+        except FileExistsError:
+            index += 1
+        else:
+            return directory

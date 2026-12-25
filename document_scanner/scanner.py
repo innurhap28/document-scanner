@@ -13,7 +13,7 @@ DEFAULT_LOW = 50
 DEFAULT_HIGH = 150
 BLUR_SIZES = range(1, 32, 2)
 MAX_CANNY_THRESHOLD = 255
-MAX_DETECTION_SIDE = 1200
+_MAX_DETECTION_SIDE = 1200
 
 
 class DocumentNotFoundError(ValueError):
@@ -35,13 +35,21 @@ class Scan:
     result: Image | None
 
 
-def order_corners(points: ArrayLike) -> Corners:
-    """좌상단부터 시계 방향으로 꼭짓점 정렬"""
-    points = np.asarray(points, dtype=np.float32).reshape(4, 2)
-    delta = points - points.mean(axis=0)
-    ring = points[np.argsort(np.arctan2(delta[:, 1], delta[:, 0]))]
-    start = min(range(4), key=lambda i: (ring[i].sum(), ring[i, 1]))
-    return np.roll(ring, -start, axis=0)
+def scan(image: Image, blur: int = DEFAULT_BLUR, low: int = DEFAULT_LOW, high: int = DEFAULT_HIGH) -> Scan:
+    """BGR 사진의 문서 검출 및 스캔본 생성"""
+    validate_settings(blur, low, high)
+    gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
+    # 윤곽선 탐색 비용만 줄이고 최종 스캔은 원본 해상도로 만든다.
+    h, w = gray.shape
+    preview = detection_image(gray)
+    blurred = cv2.GaussianBlur(preview, (blur, blur), 0)
+    edges = cv2.Canny(blurred, low, high)
+    corners = find_document(edges, otsu_mask(blurred))
+    result = None
+    if corners is not None:
+        corners *= np.float32([w / edges.shape[1], h / edges.shape[0]])
+        result = _rectify(gray, corners)
+    return Scan(blurred, edges, corners, result)
 
 
 def find_document(edges: Image, bright: Image) -> Corners | None:
@@ -63,24 +71,8 @@ def find_document(edges: Image, bright: Image) -> Corners | None:
         perimeter = cv2.arcLength(contour, True)
         polygon = cv2.approxPolyDP(contour, 0.02 * perimeter, True)
         if len(polygon) == 4 and cv2.isContourConvex(polygon):
-            return order_corners(polygon)
+            return _order_corners(polygon)
     return None
-
-
-def rectify(gray: Image, corners: Corners) -> Image:
-    """회색조 문서의 투시 보정 및 이진화
-
-    꼭짓점은 좌상단부터 시계 방향으로 전달한다.
-    """
-    top_left, top_right, bottom_right, bottom_left = corners
-    width = max(np.linalg.norm(top_right - top_left), np.linalg.norm(bottom_right - bottom_left))
-    height = max(np.linalg.norm(bottom_left - top_left), np.linalg.norm(bottom_right - top_right))
-    w, h = max(2, round(float(width)) + 1), max(2, round(float(height)) + 1)
-    target = np.float32([[0, 0], [w - 1, 0], [w - 1, h - 1], [0, h - 1]])
-    transform = cv2.getPerspectiveTransform(corners, target)
-    flat = cv2.warpPerspective(gray, transform, (w, h))
-    return cv2.adaptiveThreshold(flat, 255, cv2.ADAPTIVE_THRESH_GAUSSIAN_C,
-                                 cv2.THRESH_BINARY, 31, 10)
 
 
 def validate_settings(blur: int, low: int, high: int) -> None:
@@ -98,9 +90,9 @@ def detection_image(gray: Image) -> Image:
     """긴 변이 검출 해상도를 초과하면 비율을 유지해 축소한다."""
     height, width = gray.shape
     longest_side = max(height, width)
-    if longest_side <= MAX_DETECTION_SIDE:
+    if longest_side <= _MAX_DETECTION_SIDE:
         return gray
-    scale = MAX_DETECTION_SIDE / longest_side
+    scale = _MAX_DETECTION_SIDE / longest_side
     size = (max(1, round(width * scale)), max(1, round(height * scale)))
     return cv2.resize(gray, size, interpolation=cv2.INTER_AREA)
 
@@ -111,18 +103,26 @@ def otsu_mask(blurred: Image) -> Image:
     return mask
 
 
-def scan(image: Image, blur: int = DEFAULT_BLUR, low: int = DEFAULT_LOW, high: int = DEFAULT_HIGH) -> Scan:
-    """BGR 사진의 문서 검출 및 스캔본 생성"""
-    validate_settings(blur, low, high)
-    gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
-    # 윤곽선 탐색 비용만 줄이고 최종 스캔은 원본 해상도로 만든다.
-    h, w = gray.shape
-    preview = detection_image(gray)
-    blurred = cv2.GaussianBlur(preview, (blur, blur), 0)
-    edges = cv2.Canny(blurred, low, high)
-    corners = find_document(edges, otsu_mask(blurred))
-    result = None
-    if corners is not None:
-        corners *= np.float32([w / edges.shape[1], h / edges.shape[0]])
-        result = rectify(gray, corners)
-    return Scan(blurred, edges, corners, result)
+def _order_corners(points: ArrayLike) -> Corners:
+    """좌상단부터 시계 방향으로 꼭짓점 정렬"""
+    points = np.asarray(points, dtype=np.float32).reshape(4, 2)
+    delta = points - points.mean(axis=0)
+    ring = points[np.argsort(np.arctan2(delta[:, 1], delta[:, 0]))]
+    start = min(range(4), key=lambda i: (ring[i].sum(), ring[i, 1]))
+    return np.roll(ring, -start, axis=0)
+
+
+def _rectify(gray: Image, corners: Corners) -> Image:
+    """회색조 문서의 투시 보정 및 이진화
+
+    꼭짓점은 좌상단부터 시계 방향으로 전달한다.
+    """
+    top_left, top_right, bottom_right, bottom_left = corners
+    width = max(np.linalg.norm(top_right - top_left), np.linalg.norm(bottom_right - bottom_left))
+    height = max(np.linalg.norm(bottom_left - top_left), np.linalg.norm(bottom_right - top_right))
+    w, h = max(2, round(float(width)) + 1), max(2, round(float(height)) + 1)
+    target = np.float32([[0, 0], [w - 1, 0], [w - 1, h - 1], [0, h - 1]])
+    transform = cv2.getPerspectiveTransform(corners, target)
+    flat = cv2.warpPerspective(gray, transform, (w, h))
+    return cv2.adaptiveThreshold(flat, 255, cv2.ADAPTIVE_THRESH_GAUSSIAN_C,
+                                 cv2.THRESH_BINARY, 31, 10)

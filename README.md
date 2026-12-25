@@ -109,8 +109,8 @@ python -m unittest discover -s tests -v
 | Python 파일 | 역할과 주요 함수·클래스 |
 |---|---|
 | [main.py](main.py) | `main()`이 입력 경로와 옵션을 확인하고 미리보기 또는 창 없는 스캔을 실행한다. |
-| [scanner.py](document_scanner/scanner.py) | `scan()`이 전체 처리를 맡는다. `find_document()`와 `order_corners()`가 문서의 네 꼭짓점을 찾고 정렬하며, `rectify()`가 투시 보정과 이진화를 수행한다. `Scan`은 단계별 이미지와 꼭짓점을 담는다. |
-| [preview.py](document_scanner/preview.py) | `preview()`가 트랙바 변경 시 스캔을 다시 실행하고 저장·종료 키를 처리한다. `show()`는 창에 맞게 이미지를 축소해 표시한다. |
+| [scanner.py](document_scanner/scanner.py) | `scan()`이 전체 처리를 맡는다. `find_document()`와 `_order_corners()`가 문서의 네 꼭짓점을 찾고 정렬하며, `_rectify()`가 투시 보정과 이진화를 수행한다. `Scan`은 단계별 이미지와 꼭짓점을 담는다. |
+| [preview.py](document_scanner/preview.py) | `preview()`가 트랙바 변경 시 스캔을 다시 실행하고 저장·종료 키를 처리한다. `_show()`는 창에 맞게 이미지를 축소해 표시한다. |
 | [recommend.py](document_scanner/recommend.py) | `recommend()`가 미리보기에 표시할 블러 커널과 Canny 임계값을 계산한다. |
 | [image_io.py](document_scanner/image_io.py) | `read_image()`가 파일을 컬러 이미지로 읽고, `save_image()`가 결과를 JPG 또는 PNG로 저장한다. |
 | [output.py](document_scanner/output.py) | `RunDirectory.for_write()`가 첫 저장 시 실행 폴더를 만들고 이후 저장에서도 같은 폴더를 사용한다. |
